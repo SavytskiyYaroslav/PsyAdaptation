@@ -53,9 +53,9 @@ def _cronbach_alpha_pairwise(X: np.ndarray) -> Tuple[float, CronbachDetails]:
     item_vars = _nanvar(X, axis=0)
     total_scores = np.nansum(X, axis=1)
     mask_total = ~np.isnan(total_scores)
-    n_objects_used = int(np.sum(mask_total))
+    n_objects_used = int(np.count_nonzero(~np.isnan(X).all(axis=1)))
 
-    if n_objects_used < 2:
+    if np.count_nonzero(mask_total) < 2:
         raise ValueError("Not enough valid rows to compute total variance.")
 
     total_var = float(np.nanvar(total_scores, ddof=1))
@@ -158,7 +158,10 @@ def cronbach_diagnostics(
 
         # alpha if deleted
         mask_del = ~np.isnan(others).any(axis=1)
-        alpha_del, _ = _cronbach_alpha_pairwise(others[mask_del])
+        if others.shape[1] >= 2 and np.sum(mask_del) >= 2:
+            alpha_del, _ = _cronbach_alpha_pairwise(others[mask_del])
+        else:
+            alpha_del = float("nan")
 
         # --- flags / reasons ---
         flag = "ok"

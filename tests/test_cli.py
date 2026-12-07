@@ -5,6 +5,20 @@ import sys
 from pathlib import Path
 
 
+def test_cli_uses_null_for_undefined_diagnostics(tmp_path):
+    path = tmp_path / "two-items.csv"
+    path.write_text("Q1,Q2\n1,2\n2,3\n,\n3,5\n", encoding="utf-8")
+    output = subprocess.check_output(
+        [sys.executable, "-m", "psyadapt", str(path)], text=True, env=_cli_env()
+    )
+    report = json.loads(output)
+    assert "NaN" not in output
+    assert report["summary"]["n_objects"] == 4
+    primary = report["results"]["primary"]
+    assert primary["details"]["n_objects_used"] == 3
+    assert primary["diagnostics"]["items"][0]["alpha_if_deleted"] is None
+
+
 def _cli_env() -> dict:
     """Ensure `python -m psyadapt` works even without `pip install -e .`.
 

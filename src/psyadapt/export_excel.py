@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.formatting.rule import CellIsRule
 
 
+from psyadapt._report_json import clean_json
 from psyadapt.compare import compare_reliability_csv
 
 RatingScale = Literal["nominal", "ordinal", "interval"]
@@ -756,9 +757,12 @@ def export_report_to_excel(report: Dict[str, Any], out_path: str | Path) -> str:
     ws_raw.cell(1, 1, "report_json")
     _header_style(ws_raw.cell(1, 1))
 
-    raw = json.dumps(report, ensure_ascii=False, indent=2)
-    ws_raw.cell(2, 1, raw)
-    ws_raw.cell(2, 1).alignment = Alignment(wrap_text=True, vertical="top")
+    raw = json.dumps(clean_json(report), ensure_ascii=False, indent=2, allow_nan=False)
+    # A cell can hold at most 32,767 characters. Join column A from row 2.
+    for row, start in enumerate(range(0, len(raw), 32767), start=2):
+        cell = ws_raw.cell(row, 1, raw[start:start + 32767])
+        cell.data_type = "s"
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
 
     # Save
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
