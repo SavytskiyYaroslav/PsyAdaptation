@@ -317,6 +317,7 @@ def workbook_vertical_to_matrix(
         dupes = [q for q in questions_raw if questions_raw.count(q) > 1]
         if dupes:
             raise ValueError(f"Duplicate questions detected in header sheet: {sorted(set(dupes))}")
+        questions = questions_raw.copy()
 
     if len(questions) == 0:
         raise ValueError("No questions found in header sheet (after start_row).")

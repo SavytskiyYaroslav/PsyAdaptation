@@ -9,6 +9,21 @@ from openpyxl import Workbook
 from psyadapt.io.excel import workbook_vertical_to_matrix
 
 
+def test_vertical_error_policy_accepts_unique_questions(tmp_path: Path):
+    path = tmp_path / "unique.xlsx"
+    workbook = Workbook()
+    for sheet in (workbook.active, workbook.create_sheet("R2")):
+        sheet.append(["Q1", 1])
+        sheet.append(["Q2", 2])
+    workbook.active.title = "R1"
+    workbook.save(path)
+    matrix, questions = workbook_vertical_to_matrix(
+        str(path), start_row=1, on_duplicate_question="error"
+    )
+    assert questions == ["Q1", "Q2"]
+    assert matrix.shape == (2, 2)
+
+
 def _make_vertical_workbook(path: Path, *, start_row: int = 10) -> None:
     wb = Workbook()
     ws1 = wb.active

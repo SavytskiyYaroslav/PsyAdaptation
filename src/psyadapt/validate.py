@@ -60,7 +60,7 @@ def _drop_service_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _read_csv(path: str) -> Tuple[Optional[pd.DataFrame], List[ValidationIssue]]:
+def _read_csv(path: str, *, preserve_identifiers: bool = False) -> Tuple[Optional[pd.DataFrame], List[ValidationIssue]]:
     issues: List[ValidationIssue] = []
 
     if not isinstance(path, str) or not path.strip():
@@ -76,13 +76,18 @@ def _read_csv(path: str) -> Tuple[Optional[pd.DataFrame], List[ValidationIssue]]
         return None, issues
 
     try:
-        df = pd.read_csv(path)
+        converters = {}
+        if preserve_identifiers:
+            columns = pd.read_csv(path, nrows=0).columns
+            converters = {column: str for column in columns if _ID_COL_RE.fullmatch(column.strip())}
+        df = pd.read_csv(path, converters=converters)
     except Exception as e:
         issues.append(_issue("error", "csv.read_failed", f"Failed to read CSV: {e}", file=path))
         return None, issues
 
     # Normalize headers and drop obvious service columns (id/index/unnamed).
-    df = _drop_service_columns(df)
+    if not preserve_identifiers:
+        df = _drop_service_columns(df)
 
     return df, issues
 
@@ -173,12 +178,28 @@ def validate_raters_csvs(
     dfs: List[pd.DataFrame] = []
     shapes: List[Tuple[int, int]] = []
     columns_list: List[List[str]] = []
+    identifiers: List[Optional[List[str]]] = []
 
     for p in paths:
-        df, iss = _read_csv(p)
+        df, iss = _read_csv(p, preserve_identifiers=True)
         issues.extend(iss)
         if df is None:
             continue
+        id_columns = [column for column in df if _ID_COL_RE.fullmatch(column.strip())]
+        ids = None
+        if id_columns:
+            id_column = next(
+                (column for column in id_columns if column.strip().lower() != "index"),
+                id_columns[0],
+            )
+            ids = df[id_column].fillna("").astype(str).str.strip().tolist()
+        identifiers.append(ids)
+        if ids is not None:
+            if "" in ids:
+                issues.append(_issue("error", "raters.empty_id", "Respondent identifiers must not be empty.", file=p))
+            if len(set(ids)) != len(ids):
+                issues.append(_issue("error", "raters.duplicate_id", "Respondent identifiers must be unique.", file=p))
+        df = _drop_service_columns(df)
 
         if df.shape[0] < require_min_rows:
             issues.append(_issue("error", "csv.too_few_rows", f"Need at least {require_min_rows} rows (respondents).", file=p))
@@ -207,6 +228,12 @@ def validate_raters_csvs(
         dfs.append(df)
         shapes.append((int(df.shape[0]), int(df.shape[1])))
         columns_list.append([str(c) for c in df.columns])
+
+    if any(ids is not None for ids in identifiers):
+        if any(ids is None for ids in identifiers):
+            issues.append(_issue("error", "raters.partial_ids", "Supply respondent identifiers in all files or none."))
+        elif any(ids != identifiers[0] for ids in identifiers[1:]):
+            issues.append(_issue("error", "raters.id_mismatch", "Respondent identifiers and their order must match across files."))
 
     if require_same_shape and shapes:
         if len(set(shapes)) > 1:

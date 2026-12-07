@@ -5,6 +5,7 @@ import json
 import sys
 from typing import List, Optional
 
+from psyadapt._report_json import clean_json
 from psyadapt.compare import compare_reliability_csv
 
 
@@ -99,10 +100,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         ai_api_key=args.ai_key,
     )
 
+    report = clean_json(report)
     if args.pretty:
-        payload = json.dumps(report, ensure_ascii=False, indent=2)
+        payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     else:
-        payload = json.dumps(report, ensure_ascii=False)
+        payload = json.dumps(report, ensure_ascii=False, allow_nan=False)
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
